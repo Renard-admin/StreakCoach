@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StreakCoach | by Mirsiev Renard</title>
+    
+    <!-- 1. TailwindCSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- 2. Three.js (для 3D-фона) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <!-- 3. MathJax (для рендеринга формул) -->
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <!-- 4. Firebase SDK (Импорты как модули) -->
+    <script type="module">
+        // Мы импортируем функции и сразу же помещаем их в window,
+        // чтобы к ним мог получить доступ основной тег <script> ниже.
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getAuth, 
+            setPersistence, 
+            browserLocalPersistence, 
+            onAuthStateChanged, 
+            createUserWithEmailAndPassword, 
+            signInWithEmailAndPassword, 
+            signOut 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, 
+            doc, 
+            setDoc, 
+            getDoc, 
+            collection, 
+            addDoc, 
+            query, 
+            where, 
+            getDocs, 
+            updateDoc, 
+            serverTimestamp, 
+            runTransaction 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        window.firebaseSDK = {
+            initializeApp,
+            getAuth, 
+            setPersistence, 
+            browserLocalPersistence, 
+            onAuthStateChanged, 
+            createUserWithEmailAndPassword, 
+            signInWithEmailAndPassword, 
+            signOut,
+            getFirestore, 
+            doc, 
+            setDoc, 
+            getDoc, 
+            collection, 
+            addDoc, 
+            query, 
+            where, 
+            getDocs, 
+            updateDoc, 
+            serverTimestamp, 
+            runTransaction
+        };
+    </script>
+
+    <!-- 5. Кастомные стили (Минимализм, 3D, Эффекты) -->
+    <style>
+        /* Интер-шрифт, как у Apple/Nike */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            /* Анимированный градиентный фон в стиле SpaceX/Apple */
+            background: linear-gradient(270deg, #0f172a, #131b3a, #0f172a);
+            background-size: 600% 600%;
+            animation: gradientBG 20s ease infinite;
+            overflow-x: hidden; /* Предотвращаем горизонтальный скролл */
+        }
+        
+        /* 3D фон */
+        #three-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -10;
+        }
+
+        @keyframes gradientBG {
+            0%{background-position:0% 50%}
+            50%{background-position:100% 50%}
+            100%{background-position:0% 50%}
+        }
+
+        /* 3D-карточка */
+        .card-3d {
+            transform-style: preserve-3d;
+            transition: transform 0.4s ease-out, box-shadow 0.4s ease-out;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .card-3d:hover {
+            transform: perspective(1000px) rotateX(3deg) rotateY(5deg) scale(1.03);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4), 0 0 30px rgba(129, 140, 248, 0.3); /* indigo-400/30 */
+        }
+
+        /* Эффект "Стеклянной" карточки (Glassmorphism) */
+        .glass-card {
+            background: rgba(31, 41, 55, 0.6); /* gray-800 с 60% opacity */
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Плавный переход для "страниц" SPA */
+        .view {
+            display: none;
+            animation: fadeIn 0.5s ease-out;
+            min-height: 100vh; /* Все "view" занимают весь экран */
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Кастомный скроллбар */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1f2937; /* gray-800 */
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4f46e5; /* indigo-600 */
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #6366f1; /* indigo-500 */
+        }
+
+        /* Стили для чата ИИ */
+        .chat-bubble {
+            max-width: 80%;
+            padding: 10px 16px;
+            border-radius: 16px;
+        }
+        .chat-bubble.user {
+            background-color: #4f46e5; /* indigo-600 */
+            color: white;
+            border-bottom-right-radius: 4px;
+            align-self: flex-end;
+        }
+        .chat-bubble.ai {
+            background-color: #374151; /* gray-700 */
+            color: #d1d5db; /* gray-300 */
+            border-bottom-left-radius: 4px;
+            align-self: flex-start;
+        }
+
+        /* Анимация жизней (сердец) */
+        .life-heart {
+            transition: transform 0.3s ease, opacity 0.3s ease;
+        }
+        .life-heart.lost {
+            transform: scale(0.8);
+            opacity: 0.3;
+        }
+        
+        /* Стили для Landing Page из файла пользователя */
+        .glass-dark {
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        
+        .typewriter {
+            overflow: hidden;
+            border-right: .15em solid #3b82f6; /* blue-600 */
+            white-space: nowrap;
+            margin: 0 auto;
+            letter-spacing: .1em;
+            animation: typing 3.5s steps(30, end), blink-caret .75s step-end infinite;
+        }
+        
+        @keyframes typing {
+            from { width: 0 }
+            to { width: 100% }
+        }
+        
+        @keyframes blink-caret {
+            from, to { border-color: transparent }
+            50% { border-color: #3b82f6; }
+        }
+
+        .slide-in {
+            animation: slideIn 0.5s forwards;
+            opacity: 0; /* Начинаем с невидимого состояния */
+        }
+        
+        @keyframes slideIn {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+    </style>
+</head>
+
+<body class="bg-gray-900 text-white antialiased">
+
+    <!-- 3D Background Canvas -->
+    <div id="three-bg"></div>
+
+    <!-- 
+      =================================
+      ОСНОВНЫЕ "СТРАНИЦЫ" (VIEWS)
+      =================================
+    -->
+
+    <!-- 1. View: Приветственная страница (Landing) (Из файла пользователя) -->
+    <div id="landing-view" class="view flex flex-col justify-center items-center p-4 text-center z-10 relative">
+        <div class="max-w-4xl mx-auto">
+            <h1 class="text-5xl md:text-7xl font-bold mb-6 typewriter">StreakCoach</h1>
+            <p class="text-xl md:text-2xl text-gray-300 mb-10 max-w-2xl mx-auto slide-in" style="animation-delay: 0.5s;">
+                Master algebra, geometry, English, and SAT with AI-powered personalized learning.
+                <br class="hidden md:block">
+                Built by Mirsiev Renard.
+            </p>
+            <div class="flex flex-col sm:flex-row justify-center gap-4 mb-16 slide-in" style="animation-delay: 0.7s">
+                <button id="landing-diag-btn" class="px-8 py-4 bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-bold rounded-xl text-lg shadow-lg hover:from-indigo-500 hover:to-blue-500 transition transform hover:scale-105">
+                    Start Diagnostic Test
+                </button>
+                <button id="landing-login-btn" class="px-8 py-4 glass-card hover:bg-gray-700/80 rounded-xl text-lg font-semibold transition transform hover:scale-105">
+                    Sign In
+                </button>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-10 slide-in" style="animation-delay: 0.9s;">
+                <div class="glass-card p-6 rounded-xl card-3d">
+                    <div class="text-blue-400 mb-3">
+                        <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17.25l.038-.038A5.25 5.25 0 0118 10.5h.008c.038 0 .074.004.11.012M18.75 12.75h.008a5.25 5.25 0 01-5.23 5.223l-.038-.038A5.25 5.25 0 016 13.5v-.008c0-.038.004-.074.012-.11M7.5 8.25v.008A5.25 5.25 0 0112.723 3l.038.038A5.25 5.25 0 0121 8.25v.008c0 .038-.004.074-.012.11M3.75 12h.008a5.25 5.25 0 015.23 5.223l.038.038A5.25 5.25 0 0112 21v-.008c0-.038.004-.074.012-.11M16.5 15.75v-.008a5.25 5.25 0 01-5.23-5.223l-.038-.038a5.25 5.25 0 01-5.25-5.25v.008c0-.038.004-.074.012-.11"></path></svg>
+                    </div>
+                    <h3 class="text-xl font-bold mb-2">AI-Powered Learning</h3>
+                    <p class="text-gray-400">Personalized explanations and practice problems tailored to your level.</p>
+                </div>
+                
+                <div class="glass-card p-6 rounded-xl card-3d">
+                    <div class="text-green-400 mb-3">
+                         <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.75 3v11.25A2.25 2.25 0 006 16.5h12A2.25 2.25 0 0020.25 14.25V3M3.75 3v-1.5A2.25 2.25 0 016 0h12A2.25 2.25 0 0120.25 1.5V3M3.75 3h16.5M16.5 6.75h.008v.008H16.5V6.75z"></path></svg>
+                    </div>
+                    <h3 class="text-xl font-bold mb-2">Track Progress</h3>
+                    <p class="text-gray-400">Monitor your improvement with detailed analytics and streak tracking.</p>
+                </div>
+                
+                <div class="glass-card p-6 rounded-xl card-3d">
+                    <div class="text-purple-400 mb-3">
+                        <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18c-2.305 0-4.408.867-6 2.292m0-14.25v14.25"></path></svg>
+                    </div>
+                    <h3 class="text-xl font-bold mb-2">Expert Guidance</h3>
+                    <p class="text-gray-400">Get help from our AI tutor (created by Mirsiev Renard) anytime.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- 2. View: Аутентификация (Вход / Регистрация) -->
+    <div id="auth-view" class="view flex items-center justify-center p-4 z-10 relative">
+        <div class="w-full max-w-md">
+            <div class="text-center mb-8">
+                <h1 class="text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-cyan-400">
+                    StreakCoach
+                </h1>
+                <p class="text-gray-400 mt-2">Focus. Practice. Achieve.</p>
+            </div>
+            
+            <div class="glass-card rounded-2xl p-8 shadow-2xl">
+                <!-- Табы -->
+                <div class="flex mb-6 border-b border-gray-700">
+                    <button id="tab-login" class="flex-1 py-2 font-semibold text-white border-b-2 border-indigo-500">
+                        Sign In
+                    </button>
+                    <button id="tab-register" class="flex-1 py-2 font-semibold text-gray-400 border-b-2 border-transparent hover:text-white">
+                        Sign Up
+                    </button>
+                </div>
+
+                <!-- Форма Входа -->
+                <form id="login-form" class="">
+                    <div class="mb-4">
+                        <label for="login-email" class="block text-sm font-medium text-gray-300 mb-1">Email</label>
+                        <input type="email" id="login-email" required
+                               class="w-full px-4 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div class="mb-6">
+                        <label for="login-password" class="block text-sm font-medium text-gray-300 mb-1">Password</label>
+                        <input type="password" id="login-password" required
+                               class="w-full px-4 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <button type="submit" id="login-btn"
+                            class="w-full bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-bold py-3 px-4 rounded-lg shadow-lg hover:from-indigo-500 hover:to-blue-500 transition duration-300 ease-in-out transform hover:-translate-y-0.5">
+                        Sign In
+                    </button>
+                </form>
+
+                <!-- Форма Регистрации (скрыта по умолч.) -->
+                <form id="register-form" class="hidden">
+                    <div class="mb-4">
+                        <label for="register-email" class="block text-sm font-medium text-gray-300 mb-1">Email</label>
+                        <input type="email" id="register-email" required
+                               class="w-full px-4 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div class="mb-6">
+                        <label for="register-password" class="block text-sm font-medium text-gray-300 mb-1">Password (min. 6 chars)</label>
+                        <input type="password" id="register-password" required
+                               class="w-full px-4 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <button type="submit" id="register-btn"
+                            class="w-full bg-gradient-to-r from-cyan-600 to-teal-600 text-white font-bold py-3 px-4 rounded-lg shadow-lg hover:from-cyan-500 hover:to-teal-500 transition duration-300 ease-in-out transform hover:-translate-y-0.5">
+                        Create Account
+                    </button>
+                </form>
+                
+                <button id="back-to-landing-btn" class="w-full text-center text-gray-400 hover:text-white transition mt-6">
+                    &larr; Back to Home
+                </button>
+                <p id="auth-error" class="text-red-400 text-sm mt-4 text-center"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. View: Панель Управления (Dashboard) -->
+    <div id="dashboard-view" class="view p-4 md:p-8 z-10 relative">
+        <header class="flex justify-between items-center mb-8 md:mb-12 max-w-7xl mx-auto">
+            <h1 class="text-3xl font-bold">StreakCoach</h1>
+            <div class="flex items-center space-x-4">
+                <div class="text-center">
+                    <span id="streak-counter" class="text-3xl font-bold text-orange-400">0</span>
+                    <span class="text-orange-400 ml-1 text-2xl">🔥</span>
+                    <p class="text-xs text-gray-400">Streak</p>
+                </div>
+                <button id="profile-btn" class="w-10 h-10 bg-gray-700 rounded-full flex items-center justify-center text-white font-semibold text-lg uppercase hover:bg-gray-600 transition">
+                    <span id="user-initials"></span>
+                </button>
+            </div>
+        </header>
+
+        <main class="max-w-7xl mx-auto">
+            <h2 id="user-greeting" class="text-2xl md:text-4xl font-semibold text-gray-200 mb-8">
+                Welcome back, ...
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
+                <!-- Карточки Тем -->
+                <div class="topic-card card-3d glass-card rounded-2xl p-6 flex flex-col justify-between h-48 md:h-56 cursor-pointer" data-topic="Algebra">
+                    <h3 class="text-2xl font-bold">Algebra</h3>
+                    <p class="text-sm text-gray-400">Master equations and functions.</p>
+                </div>
+                <div class="topic-card card-3d glass-card rounded-2xl p-6 flex flex-col justify-between h-48 md:h-56 cursor-pointer" data-topic="Geometry">
+                    <h3 class="text-2xl font-bold">Geometry</h3>
+                    <p class="text-sm text-gray-400">Explore shapes, angles, and proofs.</p>
+                </div>
+                <div class="topic-card card-3d glass-card rounded-2xl p-6 flex flex-col justify-between h-48 md:h-56 cursor-pointer" data-topic="English">
+                    <h3 class="text-2xl font-bold">English</h3>
+                    <p class="text-sm text-gray-400">Improve grammar and vocabulary.</p>
+                </div>
+                <div class="topic-card card-3d glass-card rounded-2xl p-6 flex flex-col justify-between h-48 md:h-56 cursor-pointer" data-topic="SAT">
+                    <h3 class="text-2xl font-bold">SAT Prep</h3>
+                    <p class="text-sm text-gray-400">Get ready for the test.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- 4. View: Обучение (Learning) -->
+    <div id="learning-view" class="view max-w-3xl mx-auto p-4 md:p-8 z-10 relative">
+        <header class="flex justify-between items-center mb-8">
+            <button id="back-to-dash-btn" class="text-gray-400 hover:text-white transition">
+                &larr; Dashboard
+            </button>
+            <div id="lives-counter" class="flex space-x-1">
+                <span class="text-2xl life-heart">❤️</span>
+                <span class="text-2xl life-heart">❤️</span>
+                <span class="text-2xl life-heart">❤️</span>
+            </div>
+        </header>
+
+        <div id="learning-content" class="glass-card rounded-2xl p-6 md:p-8 min-h-[400px]">
+            <h2 id="learning-topic-title" class="text-3xl font-bold mb-6"></h2>
+            
+            <!-- Сюда будет загружен контент от Gemini -->
+            <div id="gemini-explanation" class="prose prose-invert prose-lg max-w-none mb-6">
+                <!-- explanation, question -->
+            </div>
+            
+            <!-- Область ответа -->
+            <div id="answer-area" class="mb-6">
+                <!-- Варианты MCQ будут вставлены сюда -->
+                <div id="mcq-options" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4"></div>
+                <!-- Или поле для открытого ответа -->
+                <textarea id="open-answer-input" class="hidden w-full px-4 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          placeholder="Type your answer here..."></textarea>
+            </div>
+
+            <!-- Кнопки действий -->
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <button id="submit-answer-btn"
+                        class="w-full md:w-auto bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg hover:from-indigo-500 hover:to-blue-500 transition duration-300 ease-in-out transform hover:-translate-y-0.5">
+                    Check Answer
+                </button>
+                
+                <div class="flex gap-4">
+                     <button id="show-solution-btn"
+                        class="flex-1 text-sm text-cyan-400 hover:text-cyan-300 transition text-center">
+                        Show Solution (Costs 1 ❤️)
+                    </button>
+                    <button id="ask-ai-btn"
+                        class="flex-1 text-sm text-yellow-400 hover:text-yellow-300 transition text-center">
+                        Ask AI
+                    </button>
+                </div>
+            </div>
+
+            <!-- Область решения (скрыта по умолч.) -->
+            <div id="solution-area" class="hidden mt-6 pt-6 border-t border-gray-700 prose prose-invert max-w-none">
+                <h3 class="text-xl font-semibold text-gray-200">Solution Steps:</h3>
+                <div id="solution-steps"></div>
+            </div>
+        </div>
+        
+        <button id="next-question-btn"
+                class="hidden w-full mt-6 bg-gradient-to-r from-green-600 to-emerald-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg hover:from-green-500 hover:to-emerald-500 transition duration-300 ease-in-out transform hover:-translate-y-0.5">
+            Next Question &rarr;
+        </button>
+    </div>
+
+    <!-- 5. View: Диагностика (при первом входе) -->
+    <div id="diagnostics-view" class="view flex items-center justify-center p-4 z-10 relative">
+        <div class="max-w-2xl w-full glass-card rounded-2xl p-8 shadow-2xl text-center">
+            <h2 class="text-3xl font-bold mb-4">Welcome to StreakCoach!</h2>
+            <p class="text-lg text-gray-300 mb-8">Let's start with a quick diagnostic test to personalize your learning path.</p>
+            
+            <div id="diag-question-area" class="text-left mb-6 min-h-[150px]">
+                <p id="diag-question-topic" class="text-sm text-indigo-400 font-semibold"></p>
+                <div id="diag-question-prompt" class="text-xl mt-2"></div>
+            </div>
+            
+            <div id="diag-options-area" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+                <!-- Опции диагностики -->
+            </div>
+
+            <button id="diag-next-btn"
+                    class="w-full bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg hover:from-indigo-500 hover:to-blue-500 transition">
+                Next
+            </button>
+        </div>
+    </div>
+
+    <!-- 
+      =================================
+      ГЛОБАЛЬНЫЕ КОМПОНЕНТЫ (Модальные окна, Загрузчики)
+      =================================
+    -->
+
+    <!-- Модальное окно: Профиль -->
+    <div id="profile-modal" class="hidden fixed inset-0 z-40 bg-black bg-opacity-70 flex items-center justify-center p-4">
+        <div class="glass-card rounded-2xl p-8 shadow-2xl w-full max-w-md relative">
+            <button id="close-profile-btn" class="absolute top-4 right-4 text-gray-400 hover:text-white text-2xl">&times;</button>
+            <h2 class="text-2xl font-bold mb-6">Profile</h2>
+            
+            <p class="mb-2 text-gray-400">Email: <span id="profile-email" class="text-white"></span></p>
+            <p class="mb-6 text-gray-400">Current Streak: <span id="profile-streak" class="text-orange-400 font-bold"></span> 🔥</p>
+
+            <div class="mb-6">
+                <h3 class="text-lg font-semibold mb-2">Strengths</h3>
+                <div id="profile-strengths" class="flex flex-wrap gap-2">
+                    <!-- <span class="bg-green-700 text-green-100 text-sm font-medium px-3 py-1 rounded-full">Algebra</span> -->
+                </div>
+            </div>
+            
+             <div class="mb-8">
+                <h3 class="text-lg font-semibold mb-2">Areas to Improve</h3>
+                <div id="profile-weaknesses" class="flex flex-wrap gap-2">
+                    <!-- <span class="bg-yellow-700 text-yellow-100 text-sm font-medium px-3 py-1 rounded-full">Geometry</span> -->
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-4">
+                <button id="redo-diag-btn" class="w-full bg-gray-700 text-white font-semibold py-2 px-4 rounded-lg hover:bg-gray-600 transition">
+                    Retake Diagnostic
+                </button>
+                <button id="logout-btn" class="w-full bg-red-700 text-white font-semibold py-2 px-4 rounded-lg hover:bg-red-600 transition">
+                    Sign Out
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно: Чат с ИИ -->
+    <div id="ai-chat-modal" class="hidden fixed inset-0 z-50 bg-black bg-opacity-70 flex items-center justify-center p-4">
+        <div class="glass-card rounded-2xl shadow-2xl w-full max-w-lg h-[70vh] flex flex-col relative">
+            <header class="flex justify-between items-center p-4 border-b border-gray-700">
+                <h2 class="text-xl font-bold">Ask AI Tutor</h2>
+                <button id="close-chat-btn" class="text-gray-400 hover:text-white text-2xl">&times;</button>
+            </header>
+            
+            <div id="chat-history" class="flex-1 p-4 overflow-y-auto flex flex-col space-y-4">
+                <!-- Сообщения чата -->
+                <div class="chat-bubble ai">
+                    Hello! I'm your AI tutor, created by Mirsiev Renard. How can I help you with this problem? Remember, I'm here to guide you, not to give the answer.
+                </div>
+            </div>
+
+            <!-- Индикатор "Печатает..." -->
+            <div id="chat-typing-indicator" class="hidden p-4">
+                <span class="text-sm text-gray-400 italic">AI Tutor is typing...</span>
+            </div>
+
+            <footer class="p-4 border-t border-gray-700">
+                <div class="flex space-x-2">
+                    <input type="text" id="chat-input" placeholder="Ask a guiding question..."
+                           class="flex-1 px-4 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <button id="chat-send-btn"
+                            class="bg-indigo-600 text-white font-semibold px-4 py-2 rounded-lg hover:bg-indigo-500 transition">
+                        Send
+                    </button>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Глобальный загрузчик (Loader) -->
+    <div id="loader-overlay" class="fixed inset-0 z-[100] bg-gray-900 bg-opacity-80 backdrop-blur-sm flex items-center justify-center transition-opacity duration-300">
+        <div class="w-16 h-16 border-4 border-t-indigo-500 border-gray-700 rounded-full animate-spin"></div>
+    </div>
+
+    <!-- Уведомление (Toast) -->
+    <div id="notification-toast" class_container="fixed bottom-8 right-8 z-[90] transition-all duration-300 transform translate-x-[200%]">
+        <div id="toast-content" class="px-6 py-4 rounded-lg shadow-lg text-white font-semibold">
+            <!-- Содержимое будет здесь -->
+        </div>
+    </div>
+
+    <!-- 
+      =================================
+      ОСНОВНОЙ JAVASCRIPT ЛОГИКА
+      =================================
+    -->
+    <script type="module">
+        // --- ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ И КОНФИГУРАЦИЯ ---
+        
+        // Получаем доступ к SDK Firebase, загруженному ранее
+        const {
+            initializeApp, getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged, 
+            createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
+            getFirestore, doc, setDoc, getDoc, collection, addDoc, query, 
+            where, getDocs, updateDoc, serverTimestamp, runTransaction
+        } = window.firebaseSDK;
+        
+        // Получаем Three.js из window (загружен через <script>)
+        const THREE = window.THREE;
+
+        // --- 1. КОНФИГУРАЦИЯ FIREBASE (Как указано в промте) ---
+        const firebaseConfig = {
+          apiKey: "AIzaSyD8DZxMvErwjiTE3XhYC-xwahdSvEmQlf4",
+          authDomain: "streakcoach-f3433.firebaseapp.com",
+          projectId: "streakcoach-f3433",
+          storageBucket: "streakcoach-f3433.firebasestorage.app",
+          messagingSenderId: "853345944279",
+          appId: "1:853345944279:web:d90fdeef8592d684512692",
+          measurementId: "G-H70FDJYJ3Z"
+        };
+
+        // --- 2. КОНФИГУРАЦИЯ GEMINI API ---
+        const GEMINI_API_KEY = "AIzaSyBFM4gPajzm9BjClnc5cDfcdX4HQT7paqM"; // <-- 🔥 КЛЮЧ
+        const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${GEMINI_API_KEY}`;
+        
+        // Глобальные переменные Firebase
+        let app, auth, db, currentUser = null;
+
+        // Переменные состояния приложения
+        let currentStreak = 0;
+        let currentLives = 3;
+        let currentTopic = null;
+        let currentQuestionData = null; // { explanation, question, answerType, options, correctAnswer, solutionSteps }
+        let aiChatHistory = [];
+        let diagnosticState = {
+            topics: ["Algebra", "Geometry", "English", "SAT"],
+            currentTopicIndex: 0,
+            questionsPerTopic: 2, // 2 вопроса на тему для быстрой диагностики
+            currentQuestionCount: 0,
+            results: [] // { topic, question, answer, isCorrect }
+        };
+
+        // --- 3. ПОЛУЧЕНИЕ DOM-ЭЛЕМЕНТОВ ---
+        
+        // Views
+        const views = {
+            landing: document.getElementById('landing-view'), // НОВЫЙ VIEW
+            auth: document.getElementById('auth-view'),
+            dashboard: document.getElementById('dashboard-view'),
+            learning: document.getElementById('learning-view'),
+            diagnostics: document.getElementById('diagnostics-view'),
+        };
+        
+        // Modals & Overlays
+        const modals = {
+            profile: document.getElementById('profile-modal'),
+            chat: document.getElementById('ai-chat-modal'),
+            loader: document.getElementById('loader-overlay'),
+            toastContainer: document.getElementById('notification-toast'),
+            toastContent: document.getElementById('toast-content'),
+        };
+        
+        // Landing Page Buttons
+        const landingElements = {
+            loginBtn: document.getElementById('landing-login-btn'),
+            diagBtn: document.getElementById('landing-diag-btn'),
+        };
+
+        // Auth
+        const authElements = {
+            tabLogin: document.getElementById('tab-login'),
+            tabRegister: document.getElementById('tab-register'),
+            loginForm: document.getElementById('login-form'),
+            registerForm: document.getElementById('register-form'),
+            loginEmail: document.getElementById('login-email'),
+            loginPassword: document.getElementById('login-password'),
+            loginBtn: document.getElementById('login-btn'),
+            registerEmail: document.getElementById('register-email'),
+            registerPassword: document.getElementById('register-password'),
+            registerBtn: document.getElementById('register-btn'),
+            authError: document.getElementById('auth-error'),
+            backToLandingBtn: document.getElementById('back-to-landing-btn'), // Кнопка назад
+        };
+
+        // Dashboard
+        const dashElements = {
+            userGreeting: document.getElementById('user-greeting'),
+            streakCounter: document.getElementById('streak-counter'),
+            profileBtn: document.getElementById('profile-btn'),
+            userInitials: document.getElementById('user-initials'),
+        };
+
+        // Learning
+        const learningElements = {
+            backBtn: document.getElementById('back-to-dash-btn'),
+            livesCounter: document.getElementById('lives-counter'),
+            topicTitle: document.getElementById('learning-topic-title'),
+            explanation: document.getElementById('gemini-explanation'),
+            answerArea: document.getElementById('answer-area'),
+            mcqOptions: document.getElementById('mcq-options'),
+            openAnswerInput: document.getElementById('open-answer-input'),
+            submitAnswerBtn: document.getElementById('submit-answer-btn'),
+            showSolutionBtn: document.getElementById('show-solution-btn'),
+            askAiBtn: document.getElementById('ask-ai-btn'),
+            solutionArea: document.getElementById('solution-area'),
+            solutionSteps: document.getElementById('solution-steps'),
+            nextQuestionBtn: document.getElementById('next-question-btn'),
+        };
+        
+        // Diagnostics
+        const diagElements = {
+            questionArea: document.getElementById('diag-question-area'),
+            topic: document.getElementById('diag-question-topic'),
+            prompt: document.getElementById('diag-question-prompt'),
+            options: document.getElementById('diag-options-area'),
+            nextBtn: document.getElementById('diag-next-btn'),
+        };
+
+        // Profile Modal
+        const profileElements = {
+            closeBtn: document.getElementById('close-profile-btn'),
+            email: document.getElementById('profile-email'),
+            streak: document.getElementById('profile-streak'),
+            strengths: document.getElementById('profile-strengths'),
+            weaknesses: document.getElementById('profile-weaknesses'),
+            redoDiagBtn: document.getElementById('redo-diag-btn'),
+            logoutBtn: document.getElementById('logout-btn'),
+        };
+
+        // Chat Modal
+        const chatElements = {
+            closeBtn: document.getElementById('close-chat-btn'),
+            history: document.getElementById('chat-history'),
+            typing: document.getElementById('chat-typing-indicator'),
+            input: document.getElementById('chat-input'),
+            sendBtn: document.getElementById('chat-send-btn'),
+        };
+
+
+        // --- 4. ОСНОВНАЯ ЛОГИКА ПРИЛОЖЕНИЯ ---
+
+        /**
+         * Инициализация приложения при загрузке DOM
+         */
+        document.addEventListener('DOMContentLoaded', () => {
+            initFirebase();
+            initEventListeners();
+            initThreeJS(); // Инициализируем 3D-фон
+            showView('landing'); // Показываем Landing Page при старте
+        });
+        
+        /**
+         * Инициализация 3D-фона (из файла пользователя)
+         */
+        function initThreeJS() {
+            if (!THREE) return; // Проверка, что Three.js загружен
+            
+            const scene = new THREE.Scene();
+            const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.getElementById('three-bg').appendChild(renderer.domElement);
+
+            // Create particles
+            const particlesGeometry = new THREE.BufferGeometry();
+            const particlesCount = 1500;
+            const posArray = new Float32Array(particlesCount * 3);
+
+            for(let i = 0; i < particlesCount * 3; i++) {
+                // Размещаем частицы в более широком диапазоне
+                posArray[i] = (Math.random() - 0.5) * 15; 
+            }
+
+            particlesGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+            
+            // Materials
+            const particlesMaterial = new THREE.PointsMaterial({
+                size: 0.01, // Сделаем частицы чуть крупнее
+                color: 0x818cf8 // indigo-300
+            });
+
+            const particlesMesh = new THREE.Points(particlesGeometry, particlesMaterial);
+            scene.add(particlesMesh);
+
+            camera.position.z = 5;
+
+            // Mouse movement for parallax
+            let mouseX = 0;
+            let mouseY = 0;
+            document.addEventListener('mousemove', (event) => {
+                mouseX = event.clientX / window.innerWidth - 0.5;
+                mouseY = event.clientY / window.innerHeight - 0.5;
+            });
+
+            // Animation
+            function animate() {
+                requestAnimationFrame(animate);
+                
+                particlesMesh.rotation.x += 0.0002;
+                particlesMesh.rotation.y += 0.0003;
+                
+                // Parallax effect
+                camera.position.x += (mouseX * 2 - camera.position.x) * 0.02;
+                camera.position.y += (-mouseY * 2 - camera.position.y) * 0.02;
+                camera.lookAt(scene.position);
+                
+                renderer.render(scene, camera);
+            }
+            
+            animate();
+
+            // Handle window resize
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        /**
+         * Инициализация Firebase
+         */
+        function initFirebase() {
+            try {
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // Устанавливаем persistence (чтобы пользователь оставался в системе)
+                setPersistence(auth, browserLocalPersistence)
+                    .then(() => {
+                        // Слушаем изменения состояния аутентификации
+                        onAuthStateChanged(auth, authStateListener);
+                    })
+                    .catch((error) => {
+                        console.error("Error setting auth persistence:", error);
+                        modals.loader.style.display = 'none';
+                        showToast("Error initializing app. Please refresh.", "error");
+                    });
+            } catch (error) {
+                console.error("Firebase Init Error:", error);
+                modals.loader.style.display = 'none';
+                alert("Could not initialize Firebase. Check console.");
+            }
+        }
+
+        /**
+         * Слушатель изменения состояния аутентификации
+         */
+        function authStateListener(user) {
+            if (user) {
+                currentUser = user;
+                loadUserData(user.uid);
+                // `loadUserData` сам решит, показать 'dashboard' или 'diagnostics'
+            } else {
+                currentUser = null;
+                // Если пользователя нет, он должен оставаться на landing-page
+                // или перейти на нее, если он был в приложении и вышел
+                showView('landing'); 
+                hideLoader();
+            }
+        }
+        
+        /**
+         * Загрузка данных пользователя из Firestore
+         */
+        async function loadUserData(uid) {
+            showLoader();
+            try {
+                const userRef = doc(db, 'users', uid);
+                const docSnap = await getDoc(userRef);
+
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    
+                    // 1. Обновляем UI
+                    dashElements.userGreeting.textContent = `Welcome back, ${data.email.split('@')[0]}!`;
+                    dashElements.userInitials.textContent = data.email[0].toUpperCase();
+                    profileElements.email.textContent = data.email;
+
+                    // 2. Рассчитываем и обновляем Streak
+                    updateUserStreak(userRef, data);
+                    
+                    // 3. Обновляем профиль
+                    updateProfileModal(data);
+
+                    // 4. Решаем, куда направить пользователя
+                    if (data.competencyProfile) {
+                        showView('dashboard');
+                    } else {
+                        // Пользователь новый или не прошел диагностику
+                        startDiagnostics();
+                    }
+                } else {
+                    // Это абсолютно новый пользователь, создаем для него документ
+                    const newUserData = {
+                        email: currentUser.email,
+                        joined: serverTimestamp(),
+                        lastActive: serverTimestamp(),
+                        streak: 1, // Начинаем с 1
+                        competencyProfile: null,
+                        history: []
+                    };
+                    await setDoc(userRef, newUserData);
+                    dashElements.userInitials.textContent = currentUser.email[0].toUpperCase();
+                    currentStreak = 1;
+                    updateStreakUI();
+                    
+                    // Отправляем на диагностику
+                    startDiagnostics();
+                }
+            } catch (error) {
+                console.error("Error loading user data:", error);
+                showToast("Error loading your profile.", "error");
+            } finally {
+                hideLoader();
+            }
+        }
+
+        /**
+         * Проверяет и обновляет Streak пользователя
+         */
+        async function updateUserStreak(userRef, userData) {
+            if (!userData.lastActive) {
+                // На всякий случай, если данных нет
+                currentStreak = 1;
+                await updateDoc(userRef, { lastActive: serverTimestamp(), streak: 1 });
+                updateStreakUI();
+                return;
+            }
+
+            const lastActiveDate = userData.lastActive.toDate();
+            const today = new Date();
+            
+            const isSameDay = (d1, d2) => 
+                d1.getFullYear() === d2.getFullYear() &&
+                d1.getMonth() === d2.getMonth() &&
+                d1.getDate() === d2.getDate();
+
+            if (isSameDay(lastActiveDate, today)) {
+                // Уже заходил сегодня, ничего не делаем
+                currentStreak = userData.streak;
+            } else {
+                // Проверяем, был ли вчера
+                const yesterday = new Date(today);
+                yesterday.setDate(today.getDate() - 1);
+                
+                if (isSameDay(lastActiveDate, yesterday)) {
+                    // Продолжаем streak
+                    currentStreak = userData.streak + 1;
+                    await updateDoc(userRef, {
+                        streak: currentStreak,
+                        lastActive: serverTimestamp()
+                    });
+                } else {
+                    // Streak сброшен
+                    currentStreak = 1;
+                    await updateDoc(userRef, {
+                        streak: 1,
+                        lastActive: serverTimestamp()
+                    });
+                }
+            }
+            updateStreakUI();
+        }
+        
+        /**
+         * Вызывается, когда пользователь ЗАВЕРШАЕТ задание (для поддержки страйка)
+         */
+        async function completeDailyTask() {
+            if (!currentUser) return;
+            const userRef = doc(db, 'users', currentUser.uid);
+            const docSnap = await getDoc(userRef);
+            if (!docSnap.exists()) return;
+            
+            const data = docSnap.data();
+            const lastActiveDate = data.lastActive.toDate();
+            const today = new Date();
+            
+            const isSameDay = (d1, d2) => 
+                d1.getFullYear() === d2.getFullYear() &&
+                d1.getMonth() === d2.getMonth() &&
+                d1.getDate() === d2.getDate();
+
+            if (isSameDay(lastActiveDate, today)) {
+                // Уже засчитано сегодня
+                return;
+            }
+            
+            // Если не сегодня, значит, это новая активность.
+            // Логика в updateUserStreak уже должна была рассчитать новый страйк
+            // при входе, но мы просто обновим lastActive на 'сейчас'
+            // и на всякий случай пересчитаем страйк.
+            await updateUserStreak(userRef, data);
+        }
+
+        /**
+         * Обновляет UI страйка
+         */
+        function updateStreakUI() {
+            dashElements.streakCounter.textContent = currentStreak;
+            profileElements.streak.textContent = currentStreak;
+        }
+
+        /**
+         * Обновляет модальное окно профиля
+         */
+        function updateProfileModal(userData) {
+            if (userData.competencyProfile) {
+                profileElements.strengths.innerHTML = userData.competencyProfile.strengths
+                    .map(s => `<span class="bg-green-700 text-green-100 text-sm font-medium px-3 py-1 rounded-full">${s}</span>`)
+                    .join('');
+                profileElements.weaknesses.innerHTML = userData.competencyProfile.weaknesses
+                    .map(w => `<span class="bg-yellow-700 text-yellow-100 text-sm font-medium px-3 py-1 rounded-full">${w}</span>`)
+                    .join('');
+            } else {
+                profileElements.strengths.innerHTML = `<span class="text-sm text-gray-400">Complete diagnostics to find out.</span>`;
+                profileElements.weaknesses.innerHTML = `<span class="text-sm text-gray-400">Complete diagnostics to find out.</span>`;
+            }
+        }
+
+        // --- 5. ЛОГИКА НАВИГАЦИИ И UI ---
+        
+        /**
+         * Показывает нужный view и скрывает остальные
+         * @param {string} viewName - 'landing', 'auth', 'dashboard', 'learning', 'diagnostics'
+         */
+        function showView(viewName) {
+            Object.values(views).forEach(view => view.style.display = 'none');
+            if (views[viewName]) {
+                // Используем 'flex' или 'block' в зависимости от view
+                const displayType = (viewName === 'auth' || viewName === 'diagnostics' || viewName === 'landing') ? 'flex' : 'block';
+                views[viewName].style.display = displayType;
+            }
+        }
+        
+        /**
+         * Показывает Auth View и выбирает нужный таб
+         * @param {('login' | 'register')} tabName
+         */
+        function showAuthView(tabName = 'login') {
+            showView('auth');
+            if (tabName === 'login') {
+                authElements.tabLogin.click();
+            } else {
+                authElements.tabRegister.click();
+            }
+        }
+        
+        function showLoader() { modals.loader.style.display = 'flex'; }
+        function hideLoader() { modals.loader.style.display = 'none'; }
+        
+        /**
+         * Показывает уведомление (toast)
+         * @param {string} message - Текст сообщения
+         * @param {'success' | 'error' | 'info'} type - Тип
+         */
+        function showToast(message, type = 'info') {
+            const toast = modals.toastContainer;
+            const content = modals.toastContent;
+            
+            content.textContent = message;
+            
+            // Сбрасываем классы
+            content.classList.remove('bg-green-600', 'bg-red-600', 'bg-blue-600');
+            
+            if (type === 'success') {
+                content.classList.add('bg-green-600');
+            } else if (type === 'error') {
+                content.classList.add('bg-red-600');
+            } else {
+                content.classList.add('bg-blue-600');
+            }
+            
+            // Показываем
+            toast.style.transform = 'translateX(0)';
+            
+            // Скрываем через 3 секунды
+            setTimeout(() => {
+                toast.style.transform = 'translateX(200%)';
+            }, 3000);
+        }
+
+        /**
+         * Обновляет UI жизней
+         */
+        function updateLivesUI() {
+            learningElements.livesCounter.innerHTML = '';
+            for (let i = 0; i < 3; i++) {
+                const heart = document.createElement('span');
+                heart.classList.add('text-2xl', 'life-heart');
+                heart.textContent = '❤️';
+                if (i >= currentLives) {
+                    heart.classList.add('lost');
+                }
+                learningElements.livesCounter.appendChild(heart);
+            }
+        }
+        
+        /**
+         * Привязка всех слушателей событий
+         */
+        function initEventListeners() {
+            // Landing Page
+            landingElements.loginBtn.addEventListener('click', () => showAuthView('login'));
+            // Кнопка Sign Up на landing page не была в HTML, но если бы была, мы бы добавили:
+            // document.getElementById('landing-signup-btn').addEventListener('click', () => showAuthView('register'));
+            
+            landingElements.diagBtn.addEventListener('click', () => {
+                if (currentUser) {
+                    startDiagnostics();
+                } else {
+                    // Показываем регистрацию, т.к. это новый пользователь
+                    showAuthView('register');
+                }
+            });
+
+            // Аутентификация
+            authElements.backToLandingBtn.addEventListener('click', () => showView('landing'));
+            authElements.tabLogin.addEventListener('click', () => {
+                authElements.tabLogin.classList.add('text-white', 'border-indigo-500');
+                authElements.tabLogin.classList.remove('text-gray-400', 'border-transparent');
+                authElements.tabRegister.classList.add('text-gray-400', 'border-transparent');
+                authElements.tabRegister.classList.remove('text-white', 'border-indigo-500');
+                authElements.loginForm.classList.remove('hidden');
+                authElements.registerForm.classList.add('hidden');
+                authElements.authError.textContent = '';
+            });
+            authElements.tabRegister.addEventListener('click', () => {
+                authElements.tabRegister.classList.add('text-white', 'border-indigo-500');
+                authElements.tabRegister.classList.remove('text-gray-400', 'border-transparent');
+                authElements.tabLogin.classList.add('text-gray-400', 'border-transparent');
+                authElements.tabLogin.classList.remove('text-white', 'border-indigo-500');
+                authElements.registerForm.classList.remove('hidden');
+                authElements.loginForm.classList.add('hidden');
+                authElements.authError.textContent = '';
+            });
+            authElements.loginForm.addEventListener('submit', handleLogin);
+            authElements.registerForm.addEventListener('submit', handleRegister);
+
+            // Навигация
+            dashElements.profileBtn.addEventListener('click', () => modals.profile.style.display = 'flex');
+            profileElements.closeBtn.addEventListener('click', () => modals.profile.style.display = 'none');
+            profileElements.logoutBtn.addEventListener('click', handleLogout);
+            profileElements.redoDiagBtn.addEventListener('click', () => {
+                modals.profile.style.display = 'none';
+                startDiagnostics();
+            });
+            learningElements.backBtn.addEventListener('click', () => showView('dashboard'));
+            
+            // Выбор темы
+            views.dashboard.addEventListener('click', (e) => {
+                const card = e.target.closest('.topic-card');
+                if (card) {
+                    currentTopic = card.dataset.topic;
+                    startLearningSession(currentTopic);
+                }
+            });
+
+            // Обучение
+            learningElements.submitAnswerBtn.addEventListener('click', handleSubmitAnswer);
+            learningElements.showSolutionBtn.addEventListener('click', handleShowSolution);
+            learningElements.askAiBtn.addEventListener('click', openAIChat);
+            learningElements.nextQuestionBtn.addEventListener('click', () => fetchNextQuestion(currentTopic));
+
+            // Чат ИИ
+            chatElements.closeBtn.addEventListener('click', () => modals.chat.style.display = 'none');
+            chatElements.sendBtn.addEventListener('click', handleChatSend);
+            chatElements.input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleChatSend();
+                }
+            });
+            
+            // Диагностика
+            diagElements.nextBtn.addEventListener('click', handleDiagnosticNext);
+        }
+
+        // --- 6. ЛОГИКА АУТЕНТИФИКАЦИИ ---
+        
+        async function handleLogin(e) {
+            e.preventDefault();
+            showLoader();
+            authElements.authError.textContent = '';
+            try {
+                const email = authElements.loginEmail.value;
+                const password = authElements.loginPassword.value;
+                await signInWithEmailAndPassword(auth, email, password);
+                // onAuthStateChanged сделает все остальное
+            } catch (error) {
+                authElements.authError.textContent = getFriendlyAuthError(error.code);
+                hideLoader();
+            }
+        }
+        
+        async function handleRegister(e) {
+            e.preventDefault();
+            showLoader();
+            authElements.authError.textContent = '';
+            try {
+                const email = authElements.registerEmail.value;
+                const password = authElements.registerPassword.value;
+                await createUserWithEmailAndPassword(auth, email, password);
+                // onAuthStateChanged сделает все остальное,
+                // включая создание документа пользователя в loadUserData
+            } catch (error) {
+                authElements.authError.textContent = getFriendlyAuthError(error.code);
+                hideLoader();
+            }
+        }
+
+        async function handleLogout() {
+            showLoader();
+            await signOut(auth);
+            // onAuthStateChanged поймает это и покажет landing-view
+            modals.profile.style.display = 'none';
+            // hideLoader() вызовется в authStateListener
+        }
+
+        function getFriendlyAuthError(code) {
+            switch (code) {
+                case 'auth/invalid-email':
+                    return 'Please enter a valid email.';
+                case 'auth/user-not-found':
+                case 'auth/wrong-password':
+                    return 'Invalid email or password.';
+                case 'auth/email-already-in-use':
+                    return 'This email is already registered.';
+                case 'auth/weak-password':
+                    return 'Password must be at least 6 characters long.';
+                default:
+                    return 'An error occurred. Please try again.';
+            }
+        }
+
+        // --- 7. ЛОГИКА ОБУЧЕНИЯ (LEARNING) ---
+
+        /**
+         * Начинает новую сессию обучения
+         */
+        function startLearningSession(topic) {
+            currentTopic = topic;
+            currentLives = 3;
+            updateLivesUI();
+            learningElements.topicTitle.textContent = topic;
+            showView('learning');
+            fetchNextQuestion(topic);
+        }
+
+        /**
+         * Запрашивает следующий вопрос у Gemini
+         */
+        async function fetchNextQuestion(topic) {
+            showLoader();
+            // Сбрасываем UI
+            currentQuestionData = null;
+            learningElements.solutionArea.style.display = 'none';
+            learningElements.solutionSteps.innerHTML = '';
+            learningElements.submitAnswerBtn.classList.remove('hidden');
+            learningElements.nextQuestionBtn.classList.add('hidden');
+            learningElements.mcqOptions.innerHTML = '';
+            learningElements.openAnswerInput.value = '';
+            learningElements.openAnswerInput.classList.add('hidden');
+            learningElements.submitAnswerBtn.disabled = false;
+            learningElements.showSolutionBtn.disabled = false;
+
+
+            // TODO: Получить уровень сложности из профиля пользователя
+            const difficulty = 'Medium'; 
+            
+            const prompt = `
+                You are an expert tutor for StreakCoach, a learning platform created by Mirsiev Renard.
+                Your task is to generate a single practice problem.
+                
+                RULES:
+                1.  Topic: ${topic}
+                2.  Difficulty: ${difficulty}
+                3.  Response MUST be a single, valid JSON object.
+                4.  Do NOT include any text outside the JSON object.
+                5.  Use MathJax for ALL formulas (e.g., $ax^2 + b = 0$ for inline, $$...$$ for block).
+                6.  "explanation": Provide a VERY brief (1-2 sentences) explanation of the core concept.
+                7.  "question": The text of the question.
+                8.  "answerType": Either "mcq" (4 options) or "open" (text input).
+                9.  "options" (if mcq): An array of 4 strings. One must be the correct answer.
+                10. "correctAnswer": The exact string of the correct answer.
+                11. "solutionSteps": A step-by-step explanation of how to get the answer. Do NOT include the final answer itself here, just the process.
+
+                Example JSON for mcq:
+                {
+                    "explanation": "To solve for $x$ in a linear equation, isolate the variable.",
+                    "question": "What is the value of $x$ in the equation $2x + 3 = 11$?",
+                    "answerType": "mcq",
+                    "options": ["3", "4", "5", "6"],
+                    "correctAnswer": "4",
+                    "solutionSteps": "1. Subtract 3 from both sides: $2x = 11 - 3$. \n2. Simplify: $2x = 8$. \n3. Divide by 2: $x = 8 / 2$."
+                }
+                
+                Example JSON for open:
+                {
+                    "explanation": "A right triangle's sides are related by the Pythagorean theorem: $a^2 + b^2 = c^2$.",
+                    "question": "A right triangle has legs of length 6 and 8. What is the length of the hypotenuse?",
+                    "answerType": "open",
+                    "options": [],
+                    "correctAnswer": "10",
+                    "solutionSteps": "1. Use the Pythagorean theorem $a^2 + b^2 = c^2$. \n2. Substitute the legs: $6^2 + 8^2 = c^2$. \n3. Calculate the squares: $36 + 64 = c^2$. \n4. Sum them: $100 = c^2$. \n5. Take the square root: $c = \\sqrt{100}$."
+                }
+                
+                Generate the JSON now.
+            `;
+
+            try {
+                const rawResponse = await callGemini(prompt);
+                // Очищаем ответ от ```json и ```
+                const jsonResponse = rawResponse.replace(/```json/g, '').replace(/```/g, '').trim();
+                currentQuestionData = JSON.parse(jsonResponse);
+
+                // Рендерим контент
+                learningElements.explanation.innerHTML = `
+                    <p class="text-lg text-gray-300 mb-4">${currentQuestionData.explanation}</p>
+                    <p class="text-xl font-semibold">${currentQuestionData.question}</p>
+                `;
+
+                if (currentQuestionData.answerType === 'mcq') {
+                    learningElements.mcqOptions.innerHTML = '';
+                    currentQuestionData.options.forEach(option => {
+                        const btn = document.createElement('button');
+                        btn.className = "w-full text-left p-4 bg-gray-700 rounded-lg border-2 border-gray-700 hover:border-indigo-500 transition focus:outline-none focus:border-indigo-500";
+                        btn.innerHTML = option; // ИСПРАВЛЕНИЕ: textContent на innerHTML
+                        btn.dataset.answer = option;
+                        btn.addEventListener('click', () => {
+                            // Управляем "selected" состоянием
+                            document.querySelectorAll('#mcq-options button').forEach(b => b.classList.remove('border-indigo-500', 'bg-gray-600'));
+                            btn.classList.add('border-indigo-500', 'bg-gray-600');
+                        });
+                        learningElements.mcqOptions.appendChild(btn);
+                    });
+                } else {
+                    learningElements.openAnswerInput.classList.remove('hidden');
+                }
+
+                // Пере-рендерим MathJax
+                if (window.MathJax) {
+                    window.MathJax.typesetPromise();
+                }
+
+            } catch (error) {
+                console.error("Error fetching or parsing question:", error);
+                showToast("Error loading question. Please try again.", "error");
+                // TODO: Добавить кнопку "Попробовать снова"
+            } finally {
+                hideLoader();
+            }
+        }
+
+        /**
+         * Проверка ответа пользователя
+         */
+        async function handleSubmitAnswer() {
+            if (!currentQuestionData) return;
+
+            let userAnswer;
+            if (currentQuestionData.answerType === 'mcq') {
+                const selectedBtn = document.querySelector('#mcq-options button.border-indigo-500');
+                if (!selectedBtn) {
+                    showToast("Please select an option.", "info");
+                    return;
+                }
+                userAnswer = selectedBtn.dataset.answer;
+            } else {
+                userAnswer = learningElements.openAnswerInput.value.trim();
+                if (!userAnswer) {
+                    showToast("Please type an answer.", "info");
+                    return;
+                }
+            }
+            
+            // Блокируем кнопки
+            learningElements.submitAnswerBtn.disabled = true;
+            learningElements.showSolutionBtn.disabled = true;
+
+            const isCorrect = userAnswer.toLowerCase() === currentQuestionData.correctAnswer.toLowerCase();
+
+            // Логируем попытку в Firestore
+            await logAttempt(currentTopic, isCorrect);
+            
+            if (isCorrect) {
+                // ПРАВИЛЬНО
+                showToast("Correct! +1 Life", "success");
+                currentLives = Math.min(3, currentLives + 1); // Не более 3 жизней
+                updateLivesUI();
+                
+                // Показываем кнопку "Next"
+                learningElements.submitAnswerBtn.classList.add('hidden');
+                learningElements.nextQuestionBtn.classList.remove('hidden');
+                
+                // Отмечаем правильный ответ
+                if (currentQuestionData.answerType === 'mcq') {
+                    document.querySelector(`button[data-answer="${userAnswer}"]`).classList.add('!border-green-500', '!bg-green-800');
+                } else {
+                    learningElements.openAnswerInput.classList.add('border-green-500');
+                }
+                
+                // Засчитываем день
+                completeDailyTask();
+
+            } else {
+                // НЕПРАВИЛЬНО
+                currentLives--;
+                updateLivesUI();
+                showToast("Incorrect. Try again, or ask the AI.", "error");
+                
+                // Отмечаем неправильный ответ
+                if (currentQuestionData.answerType === 'mcq') {
+                    document.querySelector(`button[data-answer="${userAnswer}"]`).classList.add('!border-red-500', '!bg-red-800');
+                } else {
+                    learningElements.openAnswerInput.classList.add('border-red-500');
+                }
+
+                if (currentLives <= 0) {
+                    // Конец сессии
+                    showToast("You're out of lives! Showing solution.", "error");
+                    handleShowSolution(true); // true = принудительно, без траты жизни
+                    learningElements.submitAnswerBtn.classList.add('hidden');
+                    learningElements.nextQuestionBtn.classList.remove('hidden'); // Позволяем перейти к следующему
+                } else {
+                    // Позволяем попробовать еще раз
+                    learningElements.submitAnswerBtn.disabled = false;
+                    learningElements.showSolutionBtn.disabled = false;
+                }
+            }
+        }
+        
+        /**
+         * Показывает решение
+         */
+        function handleShowSolution(force = false) {
+            if (currentLives <= 0 && !force) {
+                showToast("No lives left to see the solution.", "error");
+                return;
+            }
+            
+            if (!force) {
+                currentLives--;
+                updateLivesUI();
+                showToast("Solution shown. -1 Life", "info");
+            }
+            
+            learningElements.solutionSteps.innerHTML = currentQuestionData.solutionSteps;
+            learningElements.solutionArea.style.display = 'block';
+            if (window.MathJax) {
+                window.MathJax.typesetPromise();
+            }
+        }
+
+        /**
+         * Логирует попытку ответа в Firestore
+         */
+        async function logAttempt(topic, isCorrect) {
+            if (!currentUser) return;
+            try {
+                const historyCol = collection(db, 'users', currentUser.uid, 'history');
+                await addDoc(historyCol, {
+                    userId: currentUser.uid,
+                    topic: topic,
+                    question: currentQuestionData.question,
+                    answer: isCorrect,
+                    timestamp: serverTimestamp()
+                });
+                
+                // Также логируем в /attempts (как в правилах)
+                const attemptsCol = collection(db, 'attempts');
+                await addDoc(attemptsCol, {
+                    userId: currentUser.uid,
+                    topic: topic,
+                    question: currentQuestionData.question,
+                    answer: isCorrect,
+                    timestamp: serverTimestamp()
+                });
+
+            } catch (error) {
+                console.error("Error logging attempt:", error);
+            }
+        }
+
+        // --- 8. ЛОГИКА ДИАГНОСТИКИ ---
+        
+        function startDiagnostics() {
+            diagnosticState.currentTopicIndex = 0;
+            diagnosticState.currentQuestionCount = 0;
+            diagnosticState.results = [];
+            showView('diagnostics');
+            fetchDiagnosticQuestion();
+        }
+
+        async function fetchDiagnosticQuestion() {
+            showLoader();
+            diagElements.options.innerHTML = '';
+            diagElements.nextBtn.disabled = true;
+
+            const topic = diagnosticState.topics[diagnosticState.currentTopicIndex];
+            diagElements.topic.textContent = `Topic: ${topic}`;
+            
+            const prompt = `
+                You are an expert tutor for StreakCoach, a learning platform created by Mirsiev Renard.
+                You are generating ONE diagnostic question.
+                
+                RULES:
+                1.  Topic: ${topic}
+                2.  Difficulty: Medium
+                3.  Response MUST be a single, valid JSON object. No text outside it.
+                4.  Use MathJax for formulas.
+                5.  "question": The text of the question.
+                6.  "answerType": MUST be "mcq".
+                7.  "options": An array of 4 strings.
+                8.  "correctAnswer": The exact string of the correct answer.
+
+                Example:
+                {
+                    "question": "Which of these is a linear equation?",
+                    "answerType": "mcq",
+                    "options": ["$y = x^2 + 3$", "$y = 2x - 5$", "$y = \\sqrt{x}$", "$y = 1/x$"],
+                    "correctAnswer": "$y = 2x - 5$"
+                }
+                
+                Generate the JSON now.
+            `;
+
+            try {
+                const rawResponse = await callGemini(prompt);
+                const jsonResponse = rawResponse.replace(/```json/g, '').replace(/```/g, '').trim();
+                const questionData = JSON.parse(jsonResponse);
+                
+                // Сохраняем для проверки
+                diagElements.prompt.dataset.correct = questionData.correctAnswer;
+                diagElements.prompt.dataset.question = questionData.question;
+
+                diagElements.prompt.innerHTML = questionData.question; // ИСПРАВЛЕНИЕ: textContent на innerHTML
+                
+                questionData.options.forEach(option => {
+                    const btn = document.createElement('button');
+                    btn.className = "w-full text-left p-4 bg-gray-700 rounded-lg border-2 border-gray-700 hover:border-indigo-500 transition focus:outline-none focus:border-indigo-500";
+                    btn.innerHTML = option; // ИСПРАВЛЕНИЕ: textContent на innerHTML
+                    btn.dataset.answer = option;
+                    btn.addEventListener('click', () => {
+                        document.querySelectorAll('#diag-options-area button').forEach(b => b.classList.remove('border-indigo-500', 'bg-gray-600'));
+                        btn.classList.add('border-indigo-500', 'bg-gray-600');
+                        diagElements.nextBtn.disabled = false; // Включаем кнопку "Next"
+                    });
+                    diagElements.options.appendChild(btn);
+                });
+                
+                if (window.MathJax) {
+                    window.MathJax.typesetPromise();
+                }
+
+            } catch (error) {
+                console.error("Error fetching diagnostic question:", error);
+                diagElements.prompt.textContent = "Error loading question. Please click Next to skip.";
+                diagElements.nextBtn.disabled = false; // Позволяем пропустить
+            } finally {
+                hideLoader();
+            }
+        }
+
+        async function handleDiagnosticNext() {
+            // 1. Сохраняем результат
+            const selectedBtn = document.querySelector('#diag-options-area button.border-indigo-500');
+            const question = diagElements.prompt.dataset.question;
+            const correctAnswer = diagElements.prompt.dataset.correct;
+            const topic = diagnosticState.topics[diagnosticState.currentTopicIndex];
+            
+            if (selectedBtn) {
+                const userAnswer = selectedBtn.dataset.answer;
+                diagnosticState.results.push({
+                    topic: topic,
+                    question: question,
+                    answer: userAnswer,
+                    isCorrect: userAnswer === correctAnswer
+                });
+            } else if (question) {
+                // Если вопрос был, но ответа нет (или была ошибка загрузки)
+                diagnosticState.results.push({
+                    topic: topic,
+                    question: question || "Error loading question",
+                    answer: "Skipped",
+                    isCorrect: false
+                });
+            }
+
+            // 2. Решаем, что делать дальше
+            diagnosticState.currentQuestionCount++;
+            
+            if (diagnosticState.currentQuestionCount >= diagnosticState.questionsPerTopic) {
+                // Переходим к следующей теме
+                diagnosticState.currentTopicIndex++;
+                diagnosticState.currentQuestionCount = 0;
+            }
+
+            if (diagnosticState.currentTopicIndex >= diagnosticState.topics.length) {
+                // Диагностика завершена
+                await finishDiagnostics();
+            } else {
+                // Следующий вопрос
+                fetchDiagnosticQuestion();
+            }
+        }
+
+        async function finishDiagnostics() {
+            showLoader();
+            
+            // Логируем диагностику
+            try {
+                await addDoc(collection(db, 'diagnostics'), {
+                    userId: currentUser.uid,
+                    results: diagnosticState.results,
+                    timestamp: serverTimestamp()
+                });
+            } catch (e) { console.error("Error saving diagnostics log", e); }
+
+
+            // Отправляем результаты в Gemini для анализа
+            const resultsSummary = diagnosticState.results.map(r => 
+                `Topic: ${r.topic}, Correct: ${r.isCorrect}`
+            ).join('\n');
+            
+            const prompt = `
+                You are an analysis engine for StreakCoach, created by Mirsiev Renard.
+                A user has completed their diagnostic test.
+                
+                Here are their results:
+                ${resultsSummary}
+                
+                Analyze these results and generate a "competencyProfile".
+                The profile must be a single, valid JSON object. No text outside it.
+                It must contain two keys: "strengths" and "weaknesses".
+                Each key should be an array of strings (the topic names: "Algebra", "Geometry", "English", "SAT").
+                Identify topics with >= 50% correct as strengths, and < 50% as weaknesses.
+                If all are good, "weaknesses" can be an empty array.
+                If all are bad, "strengths" can be an empty array.
+
+                Example:
+                {
+                    "strengths": ["Algebra", "English"],
+                    "weaknesses": ["Geometry", "SAT"]
+                }
+                
+                Generate the JSON profile now.
+            `;
+
+            try {
+                const rawResponse = await callGemini(prompt);
+                const jsonResponse = rawResponse.replace(/```json/g, '').replace(/```/g, '').trim();
+                const profile = JSON.parse(jsonResponse);
+                
+                // Сохраняем профиль в Firestore
+                const userRef = doc(db, 'users', currentUser.uid);
+                await updateDoc(userRef, {
+                    competencyProfile: profile
+                });
+
+                // Обновляем UI профиля (на случай, если пользователь откроет модалку)
+                const docSnap = await getDoc(userRef);
+                updateProfileModal(docSnap.data());
+                
+                showToast("Diagnostic complete! Your profile is updated.", "success");
+                
+            } catch (error) {
+                console.error("Error finishing diagnostics:", error);
+                showToast("Error analyzing results. You can retake this later.", "error");
+            } finally {
+                showView('dashboard');
+                hideLoader();
+            }
+        }
+
+        // --- 9. ЛОГИКА ЧАТА С ИИ ---
+        
+        function openAIChat() {
+            // Очищаем историю чата (визуально), но сохраняем системное сообщение
+            aiChatHistory = [{
+                role: "model",
+                parts: [{ text: "Hello! I'm your AI tutor, created by Mirsiev Renard. How can I help you with this problem? Remember, I'm here to guide you, not to give the answer." }]
+            }];
+            
+            chatElements.history.innerHTML = '<div class="chat-bubble ai">Hello! I\'m your AI tutor, created by Mirsiev Renard. How can I help you with this problem? Remember, I\'m here to guide you, not to give the answer.</div>';
+            
+            chatElements.input.value = '';
+            modals.chat.style.display = 'flex';
+        }
+        
+        async function handleChatSend() {
+            const userInput = chatElements.input.value.trim();
+            if (!userInput) return;
+            
+            // Добавляем сообщение пользователя в UI
+            addMessageToChat('user', userInput);
+            chatElements.input.value = '';
+            chatElements.typing.classList.remove('hidden');
+            
+            // Добавляем в историю для API
+            aiChatHistory.push({ role: "user", parts: [{ text: userInput }] });
+
+            // Создаем промт для Gemini
+            const systemPrompt = `
+                You are a helpful Socratic tutor for StreakCoach, created by Mirsiev Renard.
+                Your personality is professional, polite, and encouraging.
+                
+                *** CRITICAL RULES ***
+                1.  NEVER give the final, direct answer to the student's problem.
+                2.  NEVER use the name "Gemini". You were created by "Mirsiev Renard".
+                3.  ALWAYS guide the student by asking questions, explaining concepts, or suggesting the next step.
+                4.  Use MathJax ($...$) for formulas.
+                
+                The student is currently working on this problem:
+                Topic: ${currentTopic}
+                Question: ${currentQuestionData.question}
+                
+                The student's message is: "${userInput}"
+                
+                Respond to the student's message based on these rules.
+            `;
+            
+            // Мы передаем историю + новый системный промт (как "user" turn)
+            // Это немного хак, но он работает для context
+            const apiHistory = [
+                ...aiChatHistory,
+                { role: "user", parts: [{ text: systemPrompt }] }
+            ];
+
+            try {
+                // Используем callGemini, но передаем всю историю
+                const aiResponse = await callGemini(apiHistory, true);
+                
+                // Добавляем ответ ИИ в историю
+                aiChatHistory.push({ role: "model", parts: [{ text: aiResponse }] });
+                addMessageToChat('ai', aiResponse);
+
+            } catch (error) {
+                console.error("Error calling Gemini chat:", error);
+                addMessageToChat('ai', "I seem to be having trouble connecting. Please try again in a moment.");
+            } finally {
+                chatElements.typing.classList.add('hidden');
+            }
+        }
+
+        /**
+         * Добавляет сообщение в UI чата
+         */
+        function addMessageToChat(role, text) {
+            const bubble = document.createElement('div');
+            bubble.classList.add('chat-bubble', role);
+            
+            // Простой рендер (для безопасности можно использовать .textContent,
+            // но для MathJax нам нужен .innerHTML)
+            // TODO: Добавить DOMPurify, если это будет в проде
+            bubble.innerHTML = text; 
+            
+            chatElements.history.appendChild(bubble);
+            
+            // Прокрутка вниз
+            chatElements.history.scrollTop = chatElements.history.scrollHeight;
+            
+            if (window.MathJax) {
+                window.MathJax.typesetPromise();
+            }
+        }
+        
+        // --- 10. ФУНКЦИЯ ВЫЗОВА GEMINI API ---
+
+        /**
+         * Выполняет вызов Gemini API
+         * @param {string | Array} promptOrHistory - Строка промта или массив истории
+         * @param {boolean} isChat - Указывает, передается ли история
+         * @returns {Promise<string>} - Текстовый ответ от ИИ
+         */
+        async function callGemini(promptOrHistory, isChat = false) {
+            
+            if (!GEMINI_API_KEY) {
+                console.error("GEMINI_API_KEY is missing.");
+                showToast("AI features are disabled. API key is missing.", "error");
+                throw new Error("Missing API Key");
+            }
+            
+            let contents;
+            if (isChat) {
+                contents = promptOrHistory;
+            } else {
+                contents = [{ role: "user", parts: [{ text: promptOrHistory }] }];
+            }
+
+            const payload = {
+                contents: contents,
+                generationConfig: {
+                    temperature: 0.7,
+                    topP: 1.0,
+                    topK: 32,
+                    maxOutputTokens: 2048,
+                },
+                safetySettings: [ // Настройки безопасности
+                    { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+                    { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+                    { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_MEDIUM_AND_ABOVE" },
+                    { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_MEDIUM_AND_ABOVE" }
+                ]
+            };
+            
+            // Логируем в Firestore (без ответа)
+            // ИСПРАВЛЕНИЕ: Используем auth.currentUser вместо глобальной переменной,
+            // чтобы гарантировать наличие UID в момент вызова.
+            const currentAuthUser = auth.currentUser;
+            if (currentAuthUser && currentAuthUser.uid) {
+                try {
+                     await addDoc(collection(db, 'ai_logs'), {
+                        userId: currentAuthUser.uid, // Используем auth.currentUser.uid
+                        timestamp: serverTimestamp(),
+                        prompt: JSON.stringify(contents) // Логируем, что отправили
+                    });
+                } catch (e) { console.error("Error logging AI call", e); }
+            }
+
+
+            // Реализация Exponential Backoff
+            let response;
+            let delay = 1000;
+            for (let i = 0; i < 5; i++) { // Попробовать 5 раз
+                try {
+                    response = await fetch(GEMINI_API_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status === 429) { // Too Many Requests
+                        console.warn("Gemini API rate limit. Retrying in", delay, "ms");
+                        await new Promise(res => setTimeout(res, delay));
+                        delay *= 2; // Увеличиваем задержку
+                        continue;
+                    }
+                    
+                    if (!response.ok) {
+                        const errorBody = await response.json();
+                        console.error("Gemini API error response:", errorBody);
+                        throw new Error(`API Error: ${response.status} ${response.statusText}`);
+                    }
+                    
+                    // Если response.ok и не 429, выходим из цикла
+                    break; 
+
+                } catch (error) {
+                    console.error("Fetch error during Gemini call:", error);
+                    if (i === 4) throw error; // Перебрасываем ошибку на последней попытке
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+
+            if (!response) {
+                throw new Error("Failed to get a response from Gemini after retries.");
+            }
+
+            const data = await response.json();
+
+            if (data.candidates && data.candidates.length > 0) {
+                if (data.candidates[0].content && data.candidates[0].content.parts) {
+                    return data.candidates[0].content.parts[0].text;
+                }
+            }
+
+            // Если структура ответа неожиданная
+            console.error("Unexpected Gemini response structure:", data);
+            if (data.promptFeedback && data.promptFeedback.blockReason) {
+                showToast("Your request was blocked for safety reasons.", "error");
+                throw new Error(`Blocked: ${data.promptFeedback.blockReason}`);
+            }
+            
+            throw new Error("No valid content received from Gemini.");
+        }
+
+    </script>
+</body>
+</html>
